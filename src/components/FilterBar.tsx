@@ -1,7 +1,7 @@
 "use client";
 
 import * as React from "react";
-import { Filter } from "lucide-react";
+import { Filter, Link2, Check } from "lucide-react";
 import { SUBJECT_YEAR_MAP } from "./categorize";
 
 // ─── TYPE_COLORS ──────────────────────────────────────────────────────────────
@@ -84,6 +84,13 @@ export interface FilterBarProps {
   onBoardExamChange?: (values: string[]) => void;
 
   isMobile?: boolean;
+
+  /** Shows a "share these filters" footer; called when it is clicked. */
+  onShareLink?: () => void;
+  /** True for a moment after the link was copied. */
+  shareCopied?: boolean;
+  /** How many Advanced Search terms the share link also carries (shown in the share summary). */
+  shareSearchCount?: number;
 }
 
 // ─── DEFAULT OPTIONS ──────────────────────────────────────────────────────────
@@ -126,6 +133,60 @@ export function filterBlocksByYear(
     if (year === undefined) return safeYears.includes("other");
     return safeYears.includes(String(year));
   });
+}
+
+// ─── SHARE FOOTER ─────────────────────────────────────────────────────────────
+function ShareFilterFooter({
+  onShare,
+  copied,
+  years,
+  otherCount,
+  searchCount,
+}: {
+  onShare: () => void;
+  copied: boolean;
+  years: string[];
+  otherCount: number;
+  searchCount: number;
+}) {
+  // Short summary of what the link will open, e.g. "ปี 2 + อีก 3 ตัวกรอง".
+  const yearText = years.length > 0 ? years.map((y) => YEAR_LABELS[y] ?? y).join(", ") : "ทุกชั้นปี";
+  let summary = otherCount > 0 ? `${yearText} + อีก ${otherCount} ตัวกรอง` : yearText;
+  if (searchCount > 0) summary += ` + คำค้นหา ${searchCount} คำ`;
+
+  return (
+    <div style={{ padding: "12px 16px 14px", borderTop: "1px solid #F1F5F9", background: "#FFFBFD" }}>
+      <button
+        type="button"
+        onClick={onShare}
+        aria-live="polite"
+        style={{
+          width: "100%",
+          display: "flex",
+          alignItems: "center",
+          justifyContent: "center",
+          gap: 6,
+          padding: "8px 10px",
+          borderRadius: 8,
+          border: copied ? "1px solid #10B981" : "1px dashed #E5007D",
+          background: copied ? "#ECFDF5" : "white",
+          color: copied ? "#047857" : "#E5007D",
+          fontSize: 13,
+          fontWeight: 700,
+          cursor: "pointer",
+          transition: "all 0.15s",
+        }}
+      >
+        {copied ? <Check size={15} /> : <Link2 size={15} />}
+        {copied ? "คัดลอกลิงก์แล้ว ส่งต่อได้เลย" : searchCount > 0 ? "คัดลอกลิงก์ filter + คำค้นหา" : "คัดลอกลิงก์ filter นี้"}
+      </button>
+      <p style={{ margin: "6px 0 0", fontSize: 11, color: "#64748B", lineHeight: 1.45, textAlign: "center" }}>
+        คนที่เปิดลิงก์จะเห็นไฟล์ที่กรองแบบเดียวกัน
+        <br />
+        <span style={{ color: "#94A3B8" }}>ตอนนี้: {summary}</span>
+      </p>
+    </div>
+  );
 }
 
 // ─── CHECKBOX GROUP ───────────────────────────────────────────────────────────
@@ -431,6 +492,9 @@ export function FilterBar({
   onCategoryChange,
   onBoardExamChange,
   isMobile = false,
+  onShareLink,
+  shareCopied = false,
+  shareSearchCount = 0,
 }: FilterBarProps) {
   const [open, setOpen] = React.useState(!isMobile);
 
@@ -445,7 +509,13 @@ export function FilterBar({
   const filteredBlockOptions = filterBlocksByYear(safeBlockOptions, selectedYear);
 
   // ถ้า year เปลี่ยน → clear block ที่ไม่ได้อยู่ใน filtered แล้ว
+  // Skip the first run: blocks from a shared link must survive while documents are still loading.
+  const skipFirstBlockCleanup = React.useRef(true);
   React.useEffect(() => {
+    if (skipFirstBlockCleanup.current) {
+      skipFirstBlockCleanup.current = false;
+      return;
+    }
     if (!showBlock || !showYear) return;
     if (selectedYear.length === 0) return;
     const stillValid = selectedBlock.filter((b) => filteredBlockOptions.includes(b));
@@ -620,6 +690,16 @@ export function FilterBar({
             clearAll={clearAll}
           />
         </div>
+      )}
+
+      {onShareLink && (
+        <ShareFilterFooter
+          onShare={onShareLink}
+          copied={shareCopied}
+          years={selectedYear}
+          otherCount={activeCount - selectedYear.length}
+          searchCount={shareSearchCount}
+        />
       )}
     </div>
   );

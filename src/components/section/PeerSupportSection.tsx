@@ -1,4 +1,5 @@
 import { useState, useMemo, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { FilterBar, filterBlocksByYear } from "../FilterBar";
 import { ContentCategory } from "../ContentCategory";
 import { FolderSettingsProvider } from "../folder/FolderDisplayContext";
@@ -25,7 +26,7 @@ import {
 } from "../admin/AddResourceDialog";
 import { EditResourceDialog } from "../admin/EditResourceDialog";
 import { DeleteConfirmDialog } from "../admin/DeleteConfirmDialog";
-import { SearchBar, createEmptyBox, evaluateSearch } from "../SearchBar";
+import { SearchBar, evaluateSearch, readSearchParams, writeSearchParams } from "../SearchBar";
 import type { SearchBox, LogicOp } from "../SearchBar";
 import { Virtuoso } from "react-virtuoso";
 import { syncStudentDocumentsFromDrive } from '../../lib/syncStudentDocumentsFromDrive'
@@ -377,14 +378,46 @@ export function PeerSupportSection({
   };
 
   const isMobileScreen = useIsMobile();
-  const [selectedYear, setSelectedYear] = useState<string[]>(defaultYear ? [defaultYear] : []);
-  const [selectedGeneration, setSelectedGeneration] = useState<string[]>([]);
-  const [selectedBlock, setSelectedBlock] = useState<string[]>([]);
-  const [selectedCategory, setSelectedCategory] = useState<string[]>([]);
-  const [selectedBoardExam, setSelectedBoardExam] = useState<string[]>([]);
+  // Filters are kept in the URL (?year=2&block=...) so a filtered view can be shared as a link.
+  const [searchParams, setSearchParams] = useSearchParams();
+  const readParam = (key: string): string[] => searchParams.getAll(key).filter(Boolean);
+  const [selectedYear, setSelectedYear] = useState<string[]>(() =>
+    searchParams.has("year") ? readParam("year") : defaultYear ? [defaultYear] : [],
+  );
+  const [selectedGeneration, setSelectedGeneration] = useState<string[]>(() => readParam("gen"));
+  const [selectedBlock, setSelectedBlock] = useState<string[]>(() => readParam("block"));
+  const [selectedCategory, setSelectedCategory] = useState<string[]>(() => readParam("type"));
+  const [selectedBoardExam, setSelectedBoardExam] = useState<string[]>(() => readParam("board"));
+  // Advanced Search boxes are in the link too (?q=field:term&op=AND).
+  const [initialSearch] = useState(() => readSearchParams(searchParams));
+  const [searchBoxes, setSearchBoxes] = useState<SearchBox[]>(initialSearch.boxes);
+  const [searchOperators, setSearchOperators] = useState<LogicOp[]>(initialSearch.operators);
+  const [linkCopied, setLinkCopied] = useState(false);
 
-  const [searchBoxes, setSearchBoxes] = useState<SearchBox[]>([createEmptyBox("name")]);
-  const [searchOperators, setSearchOperators] = useState<LogicOp[]>([]);
+  // Write the current filters back to the URL (replace, so filter clicks don't fill the history).
+  useEffect(() => {
+    const next = new URLSearchParams();
+    // "year" is always written, even when empty, so "all years" survives a shared link.
+    if (selectedYear.length === 0) next.set("year", "");
+    selectedYear.forEach((v) => next.append("year", v));
+    selectedGeneration.forEach((v) => next.append("gen", v));
+    selectedBlock.forEach((v) => next.append("block", v));
+    selectedCategory.forEach((v) => next.append("type", v));
+    selectedBoardExam.forEach((v) => next.append("board", v));
+    writeSearchParams(next, searchBoxes, searchOperators);
+    if (next.toString() !== searchParams.toString()) setSearchParams(next, { replace: true });
+  }, [selectedYear, selectedGeneration, selectedBlock, selectedCategory, selectedBoardExam, searchBoxes, searchOperators]);
+
+  const handleCopyLink = async () => {
+    try {
+      await navigator.clipboard.writeText(window.location.href);
+      setLinkCopied(true);
+      setTimeout(() => setLinkCopied(false), 2000);
+    } catch {
+      window.prompt("Copy this link:", window.location.href);
+    }
+  };
+
 
   const [studentDocs, setStudentDocs] = useState<StudentDocument[]>([]);
   const [configs, setConfigs] = useState<KeywordConfig[]>([]);
@@ -624,7 +657,13 @@ export function PeerSupportSection({
     };
   }, [allItems, knownDocTypes, knownGenerations, blockOrderMap]);
 
+  // Skip the first run: blocks from a shared link must survive while documents are still loading.
+  const skipBlockCleanup = useRef(true);
   useEffect(() => {
+    if (skipBlockCleanup.current) {
+      skipBlockCleanup.current = false;
+      return;
+    }
     if (selectedYear.length === 0) return;
     const validBlocks = filterBlocksByYear(filterOptions.blocks, selectedYear);
     const stillValid = selectedBlock.filter((b) => validBlocks.includes(b));
@@ -776,6 +815,9 @@ export function PeerSupportSection({
                 isMobile={isMobileScreen}
                 selectedYear={selectedYear}
                 onYearChange={setSelectedYear}
+                onShareLink={handleCopyLink}
+                shareCopied={linkCopied}
+                shareSearchCount={searchBoxes.filter((b) => b.term.trim() !== "").length}
               />
             </div>
 

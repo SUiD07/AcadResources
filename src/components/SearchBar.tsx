@@ -60,6 +60,39 @@ export function createEmptyBox(field: SearchField = "name"): SearchBox {
   return { id: newId(), field, term: "" };
 }
 
+// ─── URL (share link) ─────────────────────────────────────────────────────────
+// Each search box with text is one "q" param: "field:term", e.g. ?q=block:GI II&q=generation:MDCU 80.
+// "op" params hold AND/OR between those boxes, in order.
+
+/** Writes the boxes that have text (and the operators between them) into params. */
+export function writeSearchParams(params: URLSearchParams, boxes: SearchBox[], operators: LogicOp[]) {
+  let kept = 0;
+  boxes.forEach((box, i) => {
+    const term = box.term.trim();
+    if (!term) return;
+    // The operator in front of this box (the one after the previous box), skipped for the first kept box.
+    if (kept > 0) params.append("op", operators[i - 1] ?? "AND");
+    params.append("q", `${box.field}:${term}`);
+    kept += 1;
+  });
+}
+
+/** Reads search boxes from params; returns one empty name box when there are none. */
+export function readSearchParams(params: URLSearchParams): { boxes: SearchBox[]; operators: LogicOp[] } {
+  const boxes: SearchBox[] = [];
+  for (const raw of params.getAll("q")) {
+    const colon = raw.indexOf(":");
+    const field = raw.slice(0, colon) as SearchField;
+    const term = raw.slice(colon + 1);
+    if (colon < 0 || !FIELD_OPTIONS.includes(field) || !term.trim()) continue;
+    boxes.push({ ...createEmptyBox(field), term });
+  }
+  if (boxes.length === 0) return { boxes: [createEmptyBox("name")], operators: [] };
+  const ops = params.getAll("op");
+  const operators = boxes.slice(1).map((_, i): LogicOp => (ops[i] === "OR" ? "OR" : "AND"));
+  return { boxes, operators };
+}
+
 // ─── matching logic สำหรับ 1 กล่อง ────────────────────────────────────────────
 function matchBox(item: PeerSupportItem, box: SearchBox): boolean {
   const term = box.term.trim().toLowerCase();
