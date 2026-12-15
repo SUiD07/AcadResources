@@ -16,6 +16,17 @@ const FIELD_LABELS: Record<SearchField, string> = {
   category: "ประเภทเอกสาร",
 };
 
+// Example shown in the empty input so people see what each field accepts.
+const FIELD_EXAMPLES: Record<SearchField, string> = {
+  name: "เช่น summary, lecture",
+  block: "เช่น GI II, CVS I",
+  year: "เช่น 2",
+  generation: "เช่น MDCU 80",
+  category: "เช่น AC, Summary",
+};
+
+const OP_LABELS: Record<LogicOp, string> = { AND: "และ", OR: "หรือ" };
+
 const FIELD_OPTIONS: SearchField[] = [
   "name",
   "block",
@@ -157,9 +168,10 @@ function SearchBoxInput({
           style={{ position: "absolute", left: 8 }}
         />
         <input
+          data-search-box={box.id}
           value={box.term}
           onChange={(e) => onUpdate({ ...box, term: e.target.value })}
-          placeholder={`ค้นหา${FIELD_LABELS[box.field]}...`}
+          placeholder={`ค้นหา${FIELD_LABELS[box.field]} ${FIELD_EXAMPLES[box.field]}`}
           style={{
             border: "none",
             outline: "none",
@@ -217,9 +229,13 @@ function OperatorToggle({
         letterSpacing: "0.04em",
         cursor: "pointer",
       }}
-      title="คลิกเพื่อสลับ AND / OR"
+      title={
+        value === "AND"
+          ? "และ (AND): ต้องตรงทุกเงื่อนไข · คลิกเพื่อเปลี่ยนเป็น หรือ"
+          : "หรือ (OR): ตรงเงื่อนไขใดก็ได้ · คลิกเพื่อเปลี่ยนเป็น และ"
+      }
     >
-      {value}
+      {OP_LABELS[value]} ⇄
     </button>
   );
 }
@@ -254,6 +270,25 @@ export function SearchBar({ boxes, operators, onChange }: SearchBarProps) {
   const clearAll = () => {
     onChange([createEmptyBox()], []);
   };
+
+  // Clicking a field chip: reuse an empty box (switching its field), or add a new box for that field.
+  const pickField = (field: SearchField) => {
+    const emptyIndex = boxes.findIndex((b) => b.term.trim() === "");
+    let target: SearchBox;
+    if (emptyIndex >= 0) {
+      target = { ...boxes[emptyIndex], field };
+      const next = [...boxes];
+      next[emptyIndex] = target;
+      onChange(next, operators);
+    } else {
+      target = createEmptyBox(field);
+      onChange([...boxes, target], [...operators, "AND"]);
+    }
+    setTimeout(() => {
+      document.querySelector<HTMLInputElement>(`[data-search-box="${target.id}"]`)?.focus();
+    }, 0);
+  };
+  const usedFields = new Set(boxes.map((b) => b.field));
 
   const hasActiveSearch = boxes.some((b) => b.term.trim() !== "");
 
@@ -300,6 +335,46 @@ export function SearchBar({ boxes, operators, onChange }: SearchBarProps) {
         )}
       </div>
 
+      {/* What can be searched: clickable, so the other fields are easy to discover */}
+      <div
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          gap: 6,
+          marginTop: -4,
+          marginBottom: 10,
+        }}
+      >
+        <span style={{ fontSize: 12, color: "#64748B" }}>ค้นหาได้จาก:</span>
+        {FIELD_OPTIONS.map((f) => {
+          const used = usedFields.has(f);
+          return (
+            <button
+              key={f}
+              type="button"
+              onClick={() => pickField(f)}
+              title={`ค้นหาจาก${FIELD_LABELS[f]} ${FIELD_EXAMPLES[f]}`}
+              style={{
+                padding: "3px 10px",
+                borderRadius: 999,
+                border: used ? "1px solid #E5007D" : "1px solid #E2E8F0",
+                background: used ? "#FCE7F3" : "#F8FAFC",
+                color: used ? "#BE185D" : "#475569",
+                fontSize: 12,
+                fontWeight: 600,
+                cursor: "pointer",
+              }}
+            >
+              {FIELD_LABELS[f]}
+            </button>
+          );
+        })}
+        <span style={{ fontSize: 11, color: "#94A3B8" }}>
+          · ใช้หลายเงื่อนไขพร้อมกันได้ด้วย “+ เพิ่มเงื่อนไข”
+        </span>
+      </div>
+
       <div
         style={{
           display: "flex",
@@ -342,9 +417,10 @@ export function SearchBar({ boxes, operators, onChange }: SearchBarProps) {
             cursor: "pointer",
             flexShrink: 0,
           }}
+          title="เพิ่มอีกกล่องเพื่อค้นหาหลายอย่างพร้อมกัน เช่น Block: GI II และ รุ่น: MDCU 80"
         >
           <Plus size={14} />
-          เพิ่มกล่อง
+          เพิ่มเงื่อนไข
         </button>
       </div>
     </div>
