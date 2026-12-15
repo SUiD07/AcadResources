@@ -91,6 +91,8 @@ export interface FilterBarProps {
   shareCopied?: boolean;
   /** How many Advanced Search terms the share link also carries (shown in the share summary). */
   shareSearchCount?: number;
+  /** Desktop: let the options fill the parent's height (the parent must cap it) instead of a 60vh cap. */
+  fillHeight?: boolean;
 }
 
 // ─── DEFAULT OPTIONS ──────────────────────────────────────────────────────────
@@ -155,7 +157,7 @@ function ShareFilterFooter({
   if (searchCount > 0) summary += ` + คำค้นหา ${searchCount} คำ`;
 
   return (
-    <div style={{ padding: "12px 16px 14px", borderTop: "1px solid #F1F5F9", background: "#FFFBFD" }}>
+    <div style={{ padding: "12px 16px 14px", borderTop: "1px solid #F1F5F9", background: "#FFFBFD", flexShrink: 0 }}>
       <button
         type="button"
         onClick={onShare}
@@ -495,6 +497,7 @@ export function FilterBar({
   onShareLink,
   shareCopied = false,
   shareSearchCount = 0,
+  fillHeight = false,
 }: FilterBarProps) {
   const [open, setOpen] = React.useState(!isMobile);
 
@@ -546,6 +549,11 @@ export function FilterBar({
         borderRadius: 12,
         border: "1px solid #E2E8F0",
         overflow: "hidden",
+        // Column layout: header, chips and share footer keep their size; only the options scroll.
+        display: "flex",
+        flexDirection: "column",
+        minHeight: 0,
+        maxHeight: "100%",
       }}
     >
       {/* Header */}
@@ -558,6 +566,7 @@ export function FilterBar({
           alignItems: "center",
           cursor: isMobile ? "pointer" : "default",
           borderBottom: open ? "1px solid #F1F5F9" : "none",
+          flexShrink: 0,
         }}
       >
         <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
@@ -609,8 +618,11 @@ export function FilterBar({
         <div
           style={{
             padding: "16px 16px 4px",
-            maxHeight: "60vh",
-            overflowY: "scroll",
+            // Desktop: fill the space the parent allows; mobile keeps a fixed cap.
+            flex: "1 1 auto",
+            minHeight: 0,
+            maxHeight: fillHeight && !isMobile ? undefined : "60vh",
+            overflowY: "auto",
           }}
         >
           {showYear && (
@@ -675,7 +687,7 @@ export function FilterBar({
       )}
 
       {activeCount > 0 && (
-        <div style={{ padding: "0 16px 14px" }}>
+        <div style={{ padding: "10px 16px 14px", flexShrink: 0, maxHeight: "22vh", overflowY: "auto", borderTop: "1px solid #F1F5F9" }}>
           <ActiveChips
             years={selectedYear}
             gens={selectedGeneration}

@@ -394,6 +394,45 @@ export function PeerSupportSection({
   const [searchOperators, setSearchOperators] = useState<LogicOp[]>(initialSearch.operators);
   const [linkCopied, setLinkCopied] = useState(false);
 
+  // Desktop: the filter + documents row takes exactly the screen height left below it, so the
+  // page itself does not scroll; only the document list (and the filter options) scroll inside.
+  const contentRowRef = useRef<HTMLDivElement>(null);
+  const [contentRowH, setContentRowH] = useState<number | null>(null);
+  useEffect(() => {
+    if (isMobileScreen) {
+      setContentRowH(null);
+      return;
+    }
+    let frame = 0;
+    const measure = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(() => {
+        const row = contentRowRef.current;
+        if (!row) return;
+        const rect = row.getBoundingClientRect();
+        const rowTop = rect.top + window.scrollY;
+        // Space the page needs below the row: the content wrapper's bottom padding + the footer.
+        // Measured from the wrapper (not <main>, which stretches) so the result does not feed back on itself.
+        const wrapper = row.closest("main")?.firstElementChild as HTMLElement | null;
+        const footer = document.querySelector("footer");
+        const below =
+          (wrapper ? wrapper.getBoundingClientRect().bottom - rect.bottom : 0) + (footer?.offsetHeight ?? 0);
+        setContentRowH(Math.max(Math.floor(window.innerHeight - rowTop - below), 420));
+      });
+    };
+    measure();
+    window.addEventListener("resize", measure);
+    // The header above can change height (sync messages, search boxes added): re-measure then.
+    const observer = new ResizeObserver(measure);
+    const header = contentRowRef.current?.parentElement;
+    if (header) observer.observe(header);
+    return () => {
+      observer.disconnect();
+      cancelAnimationFrame(frame);
+      window.removeEventListener("resize", measure);
+    };
+  }, [isMobileScreen]);
+
   // Write the current filters back to the URL (replace, so filter clicks don't fill the history).
   useEffect(() => {
     const next = new URLSearchParams();
@@ -753,7 +792,7 @@ export function PeerSupportSection({
           },
         }}
       >
-        <div className="pb-20 lg:pb-8 w-full max-w-full overflow-x-hidden">
+        <div className="pb-20 lg:pb-0 w-full max-w-full overflow-x-hidden">
           <div className="mb-6 sm:mb-8">
             <p className="text-xs text-slate-400 font-normal">
               พบการ filter ผิดแจ้ง LINE: <span className="font-medium text-slate-500">0905588858</span> (ภูมิ MDCU80)
@@ -797,8 +836,25 @@ export function PeerSupportSection({
             }}
           />
 
-          <div style={{ display: "flex", flexDirection: isMobileScreen ? "column" : "row", gap: 20, alignItems: isMobileScreen ? "stretch" : "flex-start" }}>
-            <div style={{ width: isMobileScreen ? "100%" : 230, flexShrink: 0, position: isMobileScreen ? "static" : "sticky", top: 20, maxHeight: isMobileScreen ? "auto" : "calc(100vh - 40px)", overflowY: isMobileScreen ? "visible" : "auto" }}>
+          <div
+            ref={contentRowRef}
+            style={{
+              display: "flex",
+              flexDirection: isMobileScreen ? "column" : "row",
+              gap: 20,
+              alignItems: "stretch",
+              height: isMobileScreen ? "auto" : contentRowH ?? "calc(100vh - 120px)",
+            }}
+          >
+            <div
+              style={{
+                width: isMobileScreen ? "100%" : 230,
+                flexShrink: 0,
+                display: "flex",
+                flexDirection: "column",
+                minHeight: 0,
+              }}
+            >
               <FilterBar
                 generationOptions={filterOptions.generations}
                 blockOptions={filterOptions.blocks}
@@ -818,10 +874,20 @@ export function PeerSupportSection({
                 onShareLink={handleCopyLink}
                 shareCopied={linkCopied}
                 shareSearchCount={searchBoxes.filter((b) => b.term.trim() !== "").length}
+                fillHeight
               />
             </div>
 
-            <div style={{ flex: 1, minWidth: 0, width: isMobileScreen ? "100%" : "auto" }}>
+            <div
+              style={{
+                flex: 1,
+                minWidth: 0,
+                minHeight: 0,
+                width: isMobileScreen ? "100%" : "auto",
+                display: "flex",
+                flexDirection: "column",
+              }}
+            >
               {isLoading && (
                 <div className="flex justify-center items-center py-12">
                   <RefreshCcw className="w-6 h-6 text-[#E5007D] animate-spin mr-2" />
@@ -845,7 +911,7 @@ export function PeerSupportSection({
               )}
               {/* ── Count row + view toggle ── */}
               {!isLoading && (
-                <div className="flex items-center justify-between gap-2 mb-3">
+                <div className="flex items-center justify-between gap-2 mb-3 shrink-0">
                   <span className="text-xs text-slate-400 truncate">
                     พบ {filteredItems.length} รายการ จาก {groupedBySubject.length} วิชา
                   </span>
@@ -880,7 +946,8 @@ export function PeerSupportSection({
                 (groupedBySubject.length > 0
                   ? (
                     <Virtuoso
-                      style={{ height: isMobileScreen ? "70vh" : "80vh", width: "100%" }}
+                      // Desktop: fill the rest of the column (it scrolls on its own); mobile keeps 70vh.
+                      style={isMobileScreen ? { height: "70vh", width: "100%" } : { flex: "1 1 0", minHeight: 0, width: "100%" }}
                       data={groupedBySubject}
                       itemContent={(index, { subject, items }) => (
                         <SubjectCard
